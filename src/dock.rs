@@ -6,6 +6,7 @@ mod agent_mark;
 mod app_icons;
 mod apps;
 mod drag;
+mod edge_push;
 mod glass;
 mod icons;
 mod indicator;
@@ -26,6 +27,7 @@ use crownui::prelude::{
 };
 
 use crate::settings::{DockSettings, Metrics, TRIGGER_HEIGHT};
+use edge_push::{EdgeIntent, EdgePush};
 pub use glass::Tint;
 use slots::Slot;
 use state::Dock;
@@ -53,7 +55,10 @@ pub fn root(settings: DockSettings, metrics: Metrics, tint: Tint) -> impl View {
         .pointer_events_none()
         .on_pointer_enter(move |cx, _| dock.update_presence(cx, |presence| presence.pointer = true))
         .on_pointer_leave(move |cx, _| {
-            dock.update_presence(cx, |presence| presence.pointer = false)
+            dock.update_presence(cx, |presence| {
+                presence.pointer = false;
+                presence.push = false;
+            })
         })
         .on_drag_over(move |cx, event| drag::over(cx, dock, event))
         .on_drag_leave(move |cx, _| drag::leave(cx, dock))
@@ -79,8 +84,11 @@ fn icon_loader(dock: Dock) -> impl View {
     )
 }
 
-/// The edge of the screen that brings a hidden dock up.
+/// The edge of the screen that brings a hidden dock up: resting on it dwells for
+/// `reveal_delay_ms`, pushing against it reveals at once, and sliding along it restarts the
+/// dwell so reaching past never opens the dock.
 fn trigger(dock: Dock) -> impl View {
+    let mut edge_push = EdgePush::default();
     vstack(())
         .absolute()
         .left(0.0)
@@ -88,6 +96,16 @@ fn trigger(dock: Dock) -> impl View {
         .bottom(0.0)
         .h(TRIGGER_HEIGHT)
         .pointer_events_auto()
+        .on_relative_motion(move |cx, event| {
+            let threshold = dock
+                .settings
+                .with(cx, |settings| f32::from(settings.reveal_push_threshold));
+            match edge_push.follow(event.delta, threshold) {
+                EdgeIntent::Push => dock.update_presence(cx, |presence| presence.push = true),
+                EdgeIntent::Slide => presence::changed(cx, dock),
+                EdgeIntent::Undecided => {}
+            }
+        })
         .hidden(bind(move |runtime| {
             !dock.settings.with(runtime, |settings| settings.autohide)
         }))

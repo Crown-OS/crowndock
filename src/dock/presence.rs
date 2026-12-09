@@ -15,6 +15,8 @@ pub struct Presence {
     pub drag: bool,
     pub lifting: bool,
     pub carrying: bool,
+    /// The pointer pushed against the screen edge: clear intent, so no dwell delay.
+    pub push: bool,
 }
 
 impl Presence {
@@ -23,6 +25,8 @@ impl Presence {
     }
 }
 
+/// Aims the dock at what the presence wants, after the delay for that change. A call with the
+/// same presence starts the delay again.
 pub fn changed(cx: &mut Cx, dock: Dock) {
     let (autohide, reveal_delay, hide_delay) = dock.settings.with(cx, |settings| {
         (
@@ -41,7 +45,7 @@ pub fn changed(cx: &mut Cx, dock: Dock) {
     if dock.motion.with(cx, |motion| motion.reveal.target()) == target {
         return;
     }
-    let delay = match (wanted, presence.carrying) {
+    let delay = match (wanted, presence.carrying || presence.push) {
         (true, true) => Duration::ZERO,
         (true, false) => Duration::from_millis(reveal_delay),
         (false, _) => Duration::from_millis(hide_delay),
