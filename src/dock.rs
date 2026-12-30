@@ -22,7 +22,7 @@ mod testing;
 mod tile;
 
 use crownconfig::ThemeSettings;
-use crownui::kit::{Theme, provide_theme};
+use crownui::kit::{Theme, apply_motion_profile, provide_theme};
 use crownui::prelude::{
     Curve, Listeners, Runtime, Styled, TRANSPARENT, View, bind, component, for_each, hstack, keyed,
     vstack, zstack,
@@ -39,6 +39,7 @@ const HIDDEN: f32 = 0.001;
 pub fn root(settings: DockSettings, metrics: Metrics, theme: ThemeSettings) -> impl View {
     component(move |cx| {
         let palette = provide_theme(cx, Theme::from_settings(&theme));
+        apply_motion_profile(cx, theme.appearance.animations);
         let dock = Dock::new(cx, settings.clone(), metrics, palette);
         running::track(cx, dock);
         let (initial, theme) = (settings.clone(), theme.clone());

@@ -2,7 +2,10 @@
 //! another dock.
 
 use crownconfig::{SectionWatch, ThemeSettings};
-use crownui::{kit::Theme, prelude::Cx};
+use crownui::{
+    kit::{Theme, apply_motion_profile},
+    prelude::Cx,
+};
 
 use super::{presence, state::Dock};
 use crate::settings::{DockSettings, Metrics};
@@ -17,6 +20,7 @@ pub fn follow(cx: &mut Cx, dock: Dock, settings: DockSettings, theme: ThemeSetti
         cx,
         crownconfig::watch_theme_settings(theme),
         move |cx, settings| {
+            apply_motion_profile(cx, settings.appearance.animations);
             retint(cx, dock, &settings);
         },
     );
