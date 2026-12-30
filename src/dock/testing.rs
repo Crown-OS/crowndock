@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use crowntest::TestApp;
 use crownui::{
     ext::ListenerKind,
+    kit::{Theme, provide_theme},
     prelude::{AppWindows, Color, Listeners, Rect, Size, Styled, View, button, component, zstack},
 };
 
@@ -13,9 +14,10 @@ use crate::settings::{DockSettings, Metrics};
 
 pub const SURFACE: Size = Size::new(1000.0, 90.0);
 pub const UNPIN_FIRST: &str = "unpin first";
+pub const GO_LIGHT: &str = "go light";
 
 pub fn tint() -> Tint {
-    Tint::new(&crownconfig::Appearance::default())
+    Tint::new(&Theme::DEFAULT)
 }
 
 pub fn pinned(names: &[&str]) -> DockSettings {
@@ -57,7 +59,8 @@ pub fn painted_with(app: &mut TestApp, paint: &str) -> usize {
 pub fn dock_row(settings: DockSettings) -> impl View {
     let metrics = Metrics::new(&settings);
     component(move |cx| {
-        let dock = Dock::new(cx, settings.clone(), metrics);
+        let theme = provide_theme(cx, Theme::DEFAULT);
+        let dock = Dock::new(cx, settings.clone(), metrics, theme);
         running::track(cx, dock);
         dock.refresh(cx);
         let unpin_first = button(UNPIN_FIRST).on_click(move |cx, _| {
@@ -66,12 +69,15 @@ pub fn dock_row(settings: DockSettings) -> impl View {
             });
             dock.refresh(cx);
         });
+        let go_light = button(GO_LIGHT).on_click(move |cx, _| dock.theme.set(cx, Theme::light()));
         zstack((
             probe::size_probe(dock.surface).absolute().inset(0.0),
             app_icons::reporter(dock),
-            row(dock, tint()),
-            unpin_first.absolute(),
+            row(dock),
+            unpin_first.absolute().bottom(0.0).pointer_events_auto(),
+            go_light.absolute().bottom(0.0).pointer_events_auto(),
         ))
+        .pointer_events_none()
     })
 }
 

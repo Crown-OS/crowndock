@@ -5,11 +5,10 @@
 
 use crownui::{
     ext::Kind,
-    prelude::{AnyView, Cx, Element, Signal, Styled, View, for_each, vstack},
+    prelude::{AnyView, Color, Cx, Element, Signal, Styled, View, bind, for_each, vstack},
 };
 
-use super::{agent_mark::agent_dot, glass::Tint, slots::Slot};
-use crate::settings::Metrics;
+use super::{agent_mark::agent_dot, glass::Tint, slots::Slot, state::Dock};
 
 /// The most window dots an icon shows, however many windows its app has.
 pub const MAX_DOTS: u32 = 3;
@@ -75,7 +74,7 @@ impl Mark {
 }
 
 /// The marks of the app in `slot`, centred under its icon in the dock's padding.
-pub fn indicator(cx: &mut Cx, slot: Signal<Slot>, metrics: Metrics, tint: Tint) -> impl View {
+pub fn indicator(cx: &mut Cx, dock: Dock, slot: Signal<Slot>) -> impl View {
     let marks = cx.signal(Vec::new());
     cx.effect(move |runtime| {
         let wanted = slot.with(runtime, |slot| slot.indicator.marks());
@@ -85,7 +84,7 @@ pub fn indicator(cx: &mut Cx, slot: Signal<Slot>, metrics: Metrics, tint: Tint) 
     });
     for_each(marks, Mark::key, move |cx, mark| {
         let mark = mark.with(cx, |mark| *mark);
-        mark_view(mark, tint)
+        mark_view(dock, mark)
     })
     .flex_row()
     .gap(MARK_GAP)
@@ -94,15 +93,15 @@ pub fn indicator(cx: &mut Cx, slot: Signal<Slot>, metrics: Metrics, tint: Tint) 
     .absolute()
     .left(0.0)
     .right(0.0)
-    .top(metrics.mark_top(MARK_HEIGHT))
+    .top(dock.metrics.mark_top(MARK_HEIGHT))
     .h(MARK_HEIGHT)
     .pointer_events_none()
 }
 
-fn mark_view(mark: Mark, tint: Tint) -> AnyView {
-    let (width, color) = match mark {
-        Mark::Window(_) => (DOT_WIDTH, tint.mark()),
-        Mark::Focus => (PILL_WIDTH, tint.accent()),
+fn mark_view(dock: Dock, mark: Mark) -> AnyView {
+    let (width, color): (f32, fn(Tint) -> Color) = match mark {
+        Mark::Window(_) => (DOT_WIDTH, Tint::mark),
+        Mark::Focus => (PILL_WIDTH, Tint::accent),
         Mark::Agent => return springing(agent_dot(DOT_WIDTH, MARK_HEIGHT)).boxed(),
     };
     springing(
@@ -110,7 +109,7 @@ fn mark_view(mark: Mark, tint: Tint) -> AnyView {
             .w(width)
             .h(MARK_HEIGHT)
             .rounded(MARK_HEIGHT / 2.0)
-            .bg(color),
+            .bg(bind(move |runtime| color(dock.tint(runtime)))),
     )
     .boxed()
 }

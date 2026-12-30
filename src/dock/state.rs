@@ -2,11 +2,13 @@ use std::{collections::HashMap, path::PathBuf};
 
 use crownui::{
     ext::ImageId,
+    kit::Theme,
     prelude::{Capabilities, Cx, Runtime, Signal, Size, Store},
 };
 
 use super::{
     apps::{self, AppKey, DockApp},
+    glass::Tint,
     icons::{self, IconLoads, IconSource},
     motion::{self, Motion},
     presence::{self, Presence},
@@ -44,6 +46,8 @@ pub struct Dock {
     pub reveal: Signal<f32>,
     /// The glass's width.
     pub width: Signal<f32>,
+    /// The desktop's theme, as the user edits it.
+    pub theme: Signal<Theme>,
     pub motion: Store<Motion>,
     pub loads: Store<IconLoads>,
     /// Bumped on each presence change, so a stale show/hide timer does nothing.
@@ -51,7 +55,12 @@ pub struct Dock {
 }
 
 impl Dock {
-    pub fn new(cx: &mut Cx, settings: DockSettings, metrics: Metrics) -> Self {
+    pub fn new(
+        cx: &mut Cx,
+        settings: DockSettings,
+        metrics: Metrics,
+        theme: Signal<Theme>,
+    ) -> Self {
         let reveal = if settings.autohide { 0.0 } else { 1.0 };
         let width = metrics.pill_width(settings.items.len());
         Self {
@@ -70,10 +79,16 @@ impl Dock {
             capabilities: cx.platform_capabilities(),
             reveal: cx.signal(reveal),
             width: cx.signal(width),
+            theme,
             motion: cx.store(Motion::new(reveal, width)),
             loads: cx.store(IconLoads::default()),
             timer: cx.store(0),
         }
+    }
+
+    /// The colours the dock paints with now.
+    pub fn tint(self, runtime: &mut Runtime) -> Tint {
+        self.theme.with(runtime, Tint::new)
     }
 
     /// Edits the pinned items, saves them to `dock.ron` and loads any new icon. Running apps

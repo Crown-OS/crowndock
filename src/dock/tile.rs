@@ -9,9 +9,7 @@ use crownui::{
 use super::{
     app_icons,
     apps::AppKey,
-    drag,
-    glass::Tint,
-    indicator, motion,
+    drag, indicator, motion,
     slots::{Slot, SlotKey},
     state::Dock,
 };
@@ -22,19 +20,19 @@ const PRESSED_SCALE: f32 = 0.9;
 const LANDING_MS: u64 = 0;
 
 /// One place in the row: an app, or the gap a drag would land in.
-pub fn tile(cx: &mut Cx, dock: Dock, slot: Signal<Slot>, tint: Tint) -> AnyView {
+pub fn tile(cx: &mut Cx, dock: Dock, slot: Signal<Slot>) -> AnyView {
     let size = dock.metrics.icon;
     match slot.with(cx, |slot| slot.key.clone()) {
         SlotKey::Gap => vstack(()).size(size).boxed(),
-        SlotKey::Item(key) => app(cx, dock, slot, key, tint).boxed(),
+        SlotKey::Item(key) => app(cx, dock, slot, key).boxed(),
     }
 }
 
-/// Grows from its foot when hovered, sinks when pressed, opens the app on click and, when
-/// pinned, lifts out of the dock when dragged. Its window marks sit below it. Appearing and
-/// leaving, it scales from and to nothing on the render thread; while the compositor carries
-/// it, it keeps its place undrawn.
-fn app(cx: &mut Cx, dock: Dock, slot: Signal<Slot>, key: AppKey, tint: Tint) -> impl View {
+/// Grows from its foot when hovered, sinks when pressed, opens the app on click and its menu on
+/// a right click and, when pinned, lifts out of the dock when dragged. Its window marks sit below
+/// it. Appearing and leaving, it scales from and to nothing on the render thread; while the
+/// compositor carries it, it keeps its place undrawn.
+fn app(cx: &mut Cx, dock: Dock, slot: Signal<Slot>, key: AppKey) -> impl View {
     let metrics = dock.metrics;
     let clicked = key.clone();
     let icon = keyed(
@@ -60,7 +58,7 @@ fn app(cx: &mut Cx, dock: Dock, slot: Signal<Slot>, key: AppKey, tint: Tint) -> 
             if carried { 0.0 } else { 1.0 }
         }))
         .transition(Curve::linear(LANDING_MS));
-    zstack((shown, indicator::indicator(cx, slot, metrics, tint)))
+    zstack((shown, indicator::indicator(cx, dock, slot)))
         .size(metrics.icon)
         .enter(|style| style.scale(0.0).opacity(0.0))
         .exit(|style| style.scale(0.0).opacity(0.0))
