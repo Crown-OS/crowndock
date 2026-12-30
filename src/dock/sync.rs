@@ -16,14 +16,16 @@ pub fn follow(cx: &mut Cx, dock: Dock, settings: DockSettings, theme: ThemeSetti
         crownconfig::watch_section(DockSettings::SECTION, settings),
         move |cx, settings| apply(cx, dock, settings),
     );
-    follow_edits(
-        cx,
-        crownconfig::watch_theme_settings(theme),
-        move |cx, settings| {
-            apply_motion_profile(cx, settings.appearance.animations);
-            retint(cx, dock, &settings);
-        },
-    );
+    let watch = ThemeSettings::watch();
+    let current = watch.current();
+    if current != theme {
+        apply_motion_profile(cx, current.appearance.animations);
+        retint(cx, dock, &current);
+    }
+    follow_edits(cx, watch, move |cx, settings| {
+        apply_motion_profile(cx, settings.appearance.animations);
+        retint(cx, dock, &settings);
+    });
 }
 
 fn follow_edits<T: Clone + Send + Sync + 'static>(

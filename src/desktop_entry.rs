@@ -36,7 +36,7 @@ impl DesktopEntry {
             .with_context(|| format!("read {}", path.display()))?;
         let section = entry.section(SECTION);
         Ok(Self {
-            name: section.attr("Name").map(str::to_owned),
+            name: localized_name(&section),
             icon: section.attr("Icon").map(str::to_owned),
             exec: section.attr("Exec").map(str::to_owned),
             startup_wm_class: section.attr("StartupWMClass").map(str::to_owned),
@@ -50,9 +50,69 @@ impl DesktopEntry {
     }
 }
 
+fn localized_name(
+    section: &freedesktop_entry_parser::AttrSelector<'_, impl AsRef<str>>,
+) -> Option<String> {
+    let locale = ["LC_ALL", "LC_MESSAGES", "LANG"]
+        .into_iter()
+        .filter_map(|variable| std::env::var(variable).ok())
+        .find(|value| !value.is_empty())
+        .unwrap_or_default();
+    name_for(section, &locale)
+}
+
+fn name_for(
+    section: &freedesktop_entry_parser::AttrSelector<'_, impl AsRef<str>>,
+    locale: &str,
+) -> Option<String> {
+    let (base, modifier) = locale.split_once('@').unwrap_or((locale, ""));
+    let region = base.split('.').next()?;
+    let language = region.split('_').next()?;
+    let lookup = |key: &str| {
+        section
+            .attr_with_param("Name", key)
+            .map(str::trim)
+            .filter(|name| !name.is_empty())
+    };
+    let modified = |key: &str| {
+        if modifier.is_empty() {
+            None
+        } else {
+            lookup(&format!("{key}@{modifier}"))
+        }
+    };
+    modified(region)
+        .or_else(|| lookup(region))
+        .or_else(|| modified(language))
+        .or_else(|| lookup(language))
+        .or_else(|| section.attr("Name").map(str::trim))
+        .map(decode_value)
+}
+
+fn decode_value(value: &str) -> String {
+    let mut decoded = String::with_capacity(value.len());
+    let mut chars = value.chars();
+    while let Some(character) = chars.next() {
+        if character != '\\' {
+            decoded.push(character);
+            continue;
+        }
+        match chars.next() {
+            Some('s') => decoded.push(' '),
+            Some('n') => decoded.push('\n'),
+            Some('t') => decoded.push('\t'),
+            Some('r') => decoded.push('\r'),
+            Some('\\') => decoded.push('\\'),
+            Some(other) => decoded.extend(['\\', other]),
+            None => decoded.push('\\'),
+        }
+    }
+    decoded
+}
+
 /// The program and its arguments in an `Exec=` value, field codes removed.
 fn command_line(exec: &str) -> Option<Vec<String>> {
-    let arguments: Vec<String> = split_exec(exec)
+    let arguments: Vec<String> = split_exec(&decode_value(exec))
         .into_iter()
         .filter(|argument| !FIELD_CODES.contains(&argument.as_str()))
         .map(|argument| argument.replace("%%", "%"))
@@ -112,6 +172,32 @@ fn split_exec(exec: &str) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn names_fall_back_to_the_language_and_then_the_default() -> Result<()> {
+        let entry = freedesktop_entry_parser::Entry::parse(
+            "[Desktop Entry]\nName=Files\nName[fr]=Fichiers\nName[fr_CA]=Documents\n",
+        )?;
+        let section = entry.section(SECTION);
+        assert_eq!(
+            name_for(&section, "fr_CA.UTF-8").as_deref(),
+            Some("Documents")
+        );
+        assert_eq!(
+            name_for(&section, "fr_FR.UTF-8").as_deref(),
+            Some("Fichiers")
+        );
+        assert_eq!(name_for(&section, "de_DE").as_deref(), Some("Files"));
+        Ok(())
+    }
+
+    #[test]
+    fn desktop_escapes_are_decoded_before_command_quotes() {
+        assert_eq!(
+            command(r#""/opt/My\sApp/app" --new-window"#),
+            Some(vec!["/opt/My App/app".into(), "--new-window".into()])
+        );
+    }
 
     fn command(exec: &str) -> Option<Vec<String>> {
         DesktopEntry {

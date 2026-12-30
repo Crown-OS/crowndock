@@ -36,11 +36,11 @@ pub fn read_actions(desktop_file: &Path) -> Result<Vec<DesktopAction>> {
         .into_iter()
         .filter_map(|identifier| {
             let section = entry.section(format!("{ACTION_SECTION} {identifier}"));
-            let name = section.attr("Name").map(str::trim)?;
+            let name = super::localized_name(&section)?;
             let command = command_line(section.attr("Exec")?)?;
             let runs = !name.is_empty() && !command[0].is_empty();
             runs.then(|| DesktopAction {
-                name: name.to_owned(),
+                name,
                 opens_app: launch.as_ref() == Some(&command),
                 command,
             })

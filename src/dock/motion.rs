@@ -1,7 +1,8 @@
 //! The dock's own springs: how far it is revealed and how wide its glass is. They are sampled
 //! from crownui's closed-form springs on the same clock as the render thread, so the glass
 //! keeps pace with the icons the render thread moves, and frames are asked for only while one
-//! of them is moving. The user's motion policy scales both the same way.
+//! of them is moving. A new motion profile takes effect at the next target.
+//! Disabling motion ends the current transition on the next frame.
 
 use std::time::Duration;
 

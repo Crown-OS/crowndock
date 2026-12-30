@@ -5,6 +5,7 @@
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
+    sync::Arc,
 };
 
 use crownui::prelude::{Cx, Runtime};
@@ -58,10 +59,10 @@ pub fn sync(cx: &mut Cx, dock: Dock) {
             .update(cx, |details| details.retain(|known, _| !stale(known)));
     }
     let joined: Vec<PathBuf> = dock.details_asked.update(cx, |asked| {
-        asked.retain(|known| !stale(known));
+        asked.retain(|known, _| !stale(known));
         wanted
             .iter()
-            .filter(|desktop_file| asked.insert((*desktop_file).clone()))
+            .filter(|desktop_file| !asked.contains_key(*desktop_file))
             .cloned()
             .collect()
     });
@@ -72,6 +73,12 @@ pub fn sync(cx: &mut Cx, dock: Dock) {
 
 /// Reads about `desktop_files` on a blocking thread and keeps what is new.
 pub fn read(cx: &mut Cx, dock: Dock, desktop_files: Vec<PathBuf>) {
+    let ticket = Arc::new(());
+    dock.details_asked.update(cx, |asked| {
+        for file in &desktop_files {
+            asked.insert(file.clone(), ticket.clone());
+        }
+    });
     let reading = async move {
         tokio::task::spawn_blocking(move || {
             desktop_files
@@ -85,12 +92,17 @@ pub fn read(cx: &mut Cx, dock: Dock, desktop_files: Vec<PathBuf>) {
         .await
         .unwrap_or_default()
     };
-    cx.spawn(reading, move |cx, read| keep(cx, dock, read));
+    cx.spawn(reading, move |cx, read| keep(cx, dock, &ticket, read));
 }
 
-fn keep(cx: &mut Cx, dock: Dock, mut read: HashMap<PathBuf, AppDetails>) {
-    dock.details_asked
-        .with(cx, |asked| read.retain(|known, _| asked.contains(known)));
+fn keep(cx: &mut Cx, dock: Dock, ticket: &Arc<()>, mut read: HashMap<PathBuf, AppDetails>) {
+    dock.details_asked.with(cx, |asked| {
+        read.retain(|known, _| {
+            asked
+                .get(known)
+                .is_some_and(|latest| Arc::ptr_eq(latest, ticket))
+        })
+    });
     let differs = dock.details.with(cx, |details| {
         read.iter()
             .any(|(desktop_file, fresh)| details.get(desktop_file) != Some(fresh))

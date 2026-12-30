@@ -8,13 +8,19 @@ use crownui::prelude::{
     Cx, KeyboardInteractivity, LayerExtent, Runtime, Styled, View, keyed, vstack,
 };
 
-use super::{apps::AppKey, details, state::Dock};
+use super::{
+    apps::{AppKey, DockApp},
+    details,
+    state::Dock,
+};
 use crate::launcher;
 use entries::{MenuCommand, MenuSection};
 
 /// The menu of one icon, as it was when the icon was clicked.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DockMenu {
+    waiting_for: Option<DockApp>,
+    initial_height: f32,
     title: String,
     sections: Vec<MenuSection>,
     /// The centre of the icon along the surface.
@@ -40,13 +46,17 @@ pub fn open(cx: &mut Cx, dock: Dock, key: &AppKey) {
     });
     let surface = dock.surface.with(cx, |surface| *surface);
     let menu = DockMenu {
+        waiting_for: (app.entry.is_some() && actions.is_none()).then(|| app.clone()),
+        initial_height: surface.height,
         title: details::name(cx, dock, &app),
         sections: entries::sections(&app, actions.unwrap_or_default()),
         anchor_x: dock.metrics.resting_icon(index, tiles, surface).center().x,
     };
     dock.menu.set(cx, Some(menu));
     cx.set_layer_height(LayerExtent::Output);
-    details::read(cx, dock, app.entry.into_iter().collect());
+    if let Some(file) = app.entry {
+        details::read(cx, dock, vec![file]);
+    }
 }
 
 /// Puts the menu away, if one is open.
@@ -72,8 +82,23 @@ fn run(cx: &mut Cx, dock: Dock, command: &MenuCommand) {
 
 /// The open menu, once the surface has grown to hold it.
 fn shown(runtime: &mut Runtime, dock: Dock) -> Option<DockMenu> {
-    let has_room = dock.surface.get(runtime).height > dock.metrics.surface_height() as f32;
-    dock.menu.get(runtime).filter(|_| has_room)
+    let mut menu = dock.menu.get(runtime)?;
+    let height = dock.surface.get(runtime).height;
+    if height == menu.initial_height && height <= dock.metrics.surface_height() as f32 {
+        return None;
+    }
+    if let Some(app) = menu.waiting_for.take()
+        && let Some(file) = &app.entry
+        && let Some(data) = dock
+            .details
+            .with(runtime, |details| details.get(file).cloned())
+    {
+        if let Some(name) = data.name {
+            menu.title = name;
+        }
+        menu.sections = entries::sections(&app, data.actions);
+    }
+    Some(menu)
 }
 
 /// Shows the open menu. While it is up it keeps the dock revealed and takes the keyboard.

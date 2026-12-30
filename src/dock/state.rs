@@ -1,7 +1,4 @@
-use std::{
-    collections::{HashMap, HashSet},
-    path::PathBuf,
-};
+use std::{collections::HashMap, path::PathBuf, sync::Arc};
 
 use crownui::{
     ext::ImageId,
@@ -41,7 +38,7 @@ pub struct Dock {
     /// What the `.desktop` files of the row's apps say, once read.
     pub details: Signal<HashMap<PathBuf, AppDetails>>,
     /// The `.desktop` files of the row that were read or are being read.
-    pub details_asked: Store<HashSet<PathBuf>>,
+    pub details_asked: Store<HashMap<PathBuf, Arc<()>>>,
     pub running: Store<Running>,
     /// The app ids the compositor was last told an icon for.
     pub reported: Store<Vec<String>>,
@@ -83,7 +80,7 @@ impl Dock {
             icons: cx.signal(HashMap::new()),
             app_ids: cx.store(HashMap::new()),
             details: cx.signal(HashMap::new()),
-            details_asked: cx.store(HashSet::new()),
+            details_asked: cx.store(HashMap::new()),
             running: cx.store(Running::default()),
             reported: cx.store(Vec::new()),
             presence: cx.signal(Presence::default()),
