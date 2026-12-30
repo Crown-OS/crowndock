@@ -1,13 +1,17 @@
-use std::{collections::HashMap, path::PathBuf};
+use std::{collections::HashMap, path::PathBuf, sync::Arc};
 
 use crownui::{
     ext::ImageId,
+    kit::Theme,
     prelude::{Capabilities, Cx, Runtime, Signal, Size, Store},
 };
 
 use super::{
     apps::{self, AppKey, DockApp},
+    details::{self, AppDetails},
+    glass::Tint,
     icons::{self, IconLoads, IconSource},
+    menu::DockMenu,
     motion::{self, Motion},
     presence::{self, Presence},
     running::Running,
@@ -31,6 +35,10 @@ pub struct Dock {
     pub icons: Signal<HashMap<IconSource, ImageId>>,
     /// Each pinned item's app id, read once from its `.desktop` file.
     pub app_ids: Store<HashMap<PathBuf, String>>,
+    /// What the `.desktop` files of the row's apps say, once read.
+    pub details: Signal<HashMap<PathBuf, AppDetails>>,
+    /// The `.desktop` files of the row that were read or are being read.
+    pub details_asked: Store<HashMap<PathBuf, Arc<()>>>,
     pub running: Store<Running>,
     /// The app ids the compositor was last told an icon for.
     pub reported: Store<Vec<String>>,
@@ -44,6 +52,10 @@ pub struct Dock {
     pub reveal: Signal<f32>,
     /// The glass's width.
     pub width: Signal<f32>,
+    /// The desktop's theme, as the user edits it.
+    pub theme: Signal<Theme>,
+    /// The menu of an icon, while one is asked for.
+    pub menu: Signal<Option<DockMenu>>,
     pub motion: Store<Motion>,
     pub loads: Store<IconLoads>,
     /// Bumped on each presence change, so a stale show/hide timer does nothing.
@@ -51,7 +63,12 @@ pub struct Dock {
 }
 
 impl Dock {
-    pub fn new(cx: &mut Cx, settings: DockSettings, metrics: Metrics) -> Self {
+    pub fn new(
+        cx: &mut Cx,
+        settings: DockSettings,
+        metrics: Metrics,
+        theme: Signal<Theme>,
+    ) -> Self {
         let reveal = if settings.autohide { 0.0 } else { 1.0 };
         let width = metrics.pill_width(settings.items.len());
         Self {
@@ -62,6 +79,8 @@ impl Dock {
             apps: cx.signal(Vec::new()),
             icons: cx.signal(HashMap::new()),
             app_ids: cx.store(HashMap::new()),
+            details: cx.signal(HashMap::new()),
+            details_asked: cx.store(HashMap::new()),
             running: cx.store(Running::default()),
             reported: cx.store(Vec::new()),
             presence: cx.signal(Presence::default()),
@@ -70,10 +89,17 @@ impl Dock {
             capabilities: cx.platform_capabilities(),
             reveal: cx.signal(reveal),
             width: cx.signal(width),
+            theme,
+            menu: cx.signal(None),
             motion: cx.store(Motion::new(reveal, width)),
             loads: cx.store(IconLoads::default()),
             timer: cx.store(0),
         }
+    }
+
+    /// The colours the dock paints with now.
+    pub fn tint(self, runtime: &mut Runtime) -> Tint {
+        self.theme.with(runtime, Tint::new)
     }
 
     /// Edits the pinned items, saves them to `dock.ron` and loads any new icon. Running apps
@@ -121,6 +147,7 @@ impl Dock {
             self.apps.set(cx, at_rest);
         }
         icons::sync(cx, self);
+        details::sync(cx, self);
         let drag = self.drag.with(cx, Clone::clone);
         let arranged = cx.with2(self.apps, self.icons, |apps, icons| {
             slots::arrange(apps, &drag, |source| icons.get(source).copied())

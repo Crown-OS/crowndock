@@ -107,7 +107,11 @@ impl Metrics {
                 .radius
                 .map_or(half_height, f32::from)
                 .min(half_height),
-            hover_scale: settings.hover_scale.clamp(1.0, 2.0),
+            hover_scale: if settings.hover_scale.is_nan() {
+                1.0
+            } else {
+                settings.hover_scale.clamp(1.0, 2.0)
+            },
         }
     }
 
@@ -212,6 +216,18 @@ mod tests {
         assert_eq!(last.max_x(), (1000.0 + row) / 2.0);
         assert_eq!(first.max_y(), 90.0 - 8.0 - 10.0);
         assert_eq!(first.size, Size::new(52.0, 52.0));
+    }
+
+    #[test]
+    fn invalid_zoom_keeps_the_surface_large_enough_for_the_visible_dock() {
+        let settings = DockSettings {
+            hover_scale: f32::NAN,
+            ..DockSettings::default()
+        };
+        let metrics = Metrics::new(&settings);
+        assert!(metrics.hover_scale.is_finite());
+        assert!((1.0..=2.0).contains(&metrics.hover_scale));
+        assert!(metrics.surface_height() >= metrics.reserved() as u32);
     }
 
     #[test]

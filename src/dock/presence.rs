@@ -1,5 +1,5 @@
-//! Whether the dock should be up: something is over it, one of its icons is being dragged, or a
-//! window is on its way into or out of one. Each change starts a short timer, so brushing the
+//! Whether the dock should be up: something is over it, one of its icons is being dragged or
+//! shows its menu, or a window is on its way into or out of one. Each change starts a short timer, so brushing the
 //! screen edge or passing over the dock on the way elsewhere does not flick it up and down. A
 //! window on its way comes up at once, so the dock is there before it lands.
 
@@ -15,13 +15,15 @@ pub struct Presence {
     pub drag: bool,
     pub lifting: bool,
     pub carrying: bool,
+    /// The menu of an icon is open.
+    pub menu: bool,
     /// The pointer pushed against the screen edge: clear intent, so no dwell delay.
     pub push: bool,
 }
 
 impl Presence {
     fn wants_dock(self) -> bool {
-        self.pointer || self.drag || self.lifting || self.carrying
+        self.pointer || self.drag || self.lifting || self.carrying || self.menu
     }
 }
 

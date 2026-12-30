@@ -18,8 +18,8 @@ use view::{TaskExecutor, TaskFuture, TaskId};
 const OUTPUT_WIDTH: f32 = 1920.0;
 const ICONS: &str = "/usr/share/icons/Colloid/apps/scalable";
 const URI_LIST: &str = "text/uri-list";
-/// Tasks that never finish while the dock lives: the `dock.ron` watcher.
-const LIVE_TASKS: usize = 1;
+/// Tasks that never finish while the dock lives: the `dock.ron` and theme watchers.
+const LIVE_TASKS: usize = 2;
 const PUMP_LIMIT: Duration = Duration::from_secs(5);
 const PUMP_STEP: Duration = Duration::from_millis(40);
 

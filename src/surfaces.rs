@@ -2,8 +2,9 @@
 //! their pinned items through `dock.ron`, which each one follows, and the compositor reports the
 //! running apps to every dock surface.
 
+use crownconfig::ThemeSettings;
 use crownui::{
-    AppConfig, Surfaces,
+    AppConfig, Surfaces, kit,
     prelude::{
         Anchor, AnyView, CornerShape, KeyboardInteractivity, LayerExtent, LayerOptions,
         TRANSPARENT, View,
@@ -12,7 +13,7 @@ use crownui::{
 };
 
 use crate::{
-    dock::{self, Tint},
+    dock,
     settings::{DockSettings, Metrics},
 };
 
@@ -35,11 +36,10 @@ impl Surfaces for DockSurfaces {
     }
 }
 
-/// The dock for `settings`, tinted for the configured appearance.
+/// The dock for `settings`, in the configured theme.
 pub fn root(settings: DockSettings) -> impl View {
     let metrics = Metrics::new(&settings);
-    let tint = Tint::new(&crownconfig::load_appearance());
-    dock::root(settings, metrics, tint)
+    dock::root(settings, metrics, ThemeSettings::load())
 }
 
 /// The layer surface along the bottom edge that holds the dock for `settings`.
@@ -60,6 +60,7 @@ pub fn app_config(settings: &DockSettings) -> AppConfig {
         .app_id(NAMESPACE)
         .size(FALLBACK_WIDTH, height)
         .clear_color(TRANSPARENT)
+        .font(kit::inter_font().to_vec(), Some(kit::INTER_FAMILY))
         .accessibility(false)
         .corner_shape(CornerShape::Squircle)
         .layer(layer)

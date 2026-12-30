@@ -3,9 +3,9 @@
 //! for. Clicks go through it too: it brings up, minimizes or cycles the app's windows, or asks
 //! the dock to start an app that has none.
 
-use crownui::prelude::{Cx, Size, Styled, View, component, keyed, vstack};
+use crownui::prelude::{Cx, Runtime, Size, Styled, View, component, keyed, vstack};
 
-use super::{apps::AppKey, state::Dock};
+use super::{apps::AppKey, details, state::Dock};
 use crate::launcher;
 
 /// Reports the icons whenever the row's apps, their order or the surface's size change, and
@@ -29,6 +29,15 @@ pub fn reporter(dock: Dock) -> impl View {
             },
         )
     })
+}
+
+/// What the user calls the app behind `key`.
+pub fn name(runtime: &mut Runtime, dock: Dock, key: &AppKey) -> String {
+    let app = dock.apps.with(runtime, |apps| {
+        apps.iter().find(|app| app.key == *key).cloned()
+    });
+    app.map(|app| details::name(runtime, dock, &app))
+        .unwrap_or_default()
 }
 
 /// Opens the app behind `key`: through the compositor when it knows the icon, otherwise by

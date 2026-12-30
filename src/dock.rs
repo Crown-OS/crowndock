@@ -5,11 +5,13 @@
 mod agent_mark;
 mod app_icons;
 mod apps;
+mod details;
 mod drag;
 mod edge_push;
 mod glass;
 mod icons;
 mod indicator;
+mod menu;
 mod motion;
 mod presence;
 mod probe;
@@ -21,6 +23,8 @@ mod sync;
 mod testing;
 mod tile;
 
+use crownconfig::ThemeSettings;
+use crownui::kit::{Theme, apply_motion_profile, provide_theme};
 use crownui::prelude::{
     Curve, Listeners, Runtime, Styled, TRANSPARENT, View, bind, component, for_each, hstack, keyed,
     vstack, zstack,
@@ -28,29 +32,31 @@ use crownui::prelude::{
 
 use crate::settings::{DockSettings, Metrics, TRIGGER_HEIGHT};
 use edge_push::{EdgeIntent, EdgePush};
-pub use glass::Tint;
 use slots::Slot;
 use state::Dock;
 
 /// Below this much revealed the dock is gone: nothing drawn, no glass, no input region.
 const HIDDEN: f32 = 0.001;
 
-pub fn root(settings: DockSettings, metrics: Metrics, tint: Tint) -> impl View {
+pub fn root(settings: DockSettings, metrics: Metrics, theme: ThemeSettings) -> impl View {
     component(move |cx| {
-        let dock = Dock::new(cx, settings.clone(), metrics);
+        let palette = provide_theme(cx, Theme::from_settings(&theme));
+        apply_motion_profile(cx, theme.appearance.animations);
+        let dock = Dock::new(cx, settings.clone(), metrics, palette);
         running::track(cx, dock);
-        let initial = settings.clone();
+        let (initial, theme) = (settings.clone(), theme.clone());
         // Watching starts a thread, which must wait until crownui has set up the GPU
         // driver through the process environment.
-        cx.request_animation_frame(move |cx, _| sync::follow(cx, dock, initial));
+        cx.request_animation_frame(move |cx, _| sync::follow(cx, dock, initial, theme));
         dock.refresh(cx);
         zstack((
             probe::size_probe(dock.surface).absolute().inset(0.0),
             icon_loader(dock),
             app_icons::reporter(dock),
             trigger(dock),
-            body(dock, tint),
-            row(dock, tint),
+            body(dock),
+            row(dock),
+            menu::menu_host(dock),
         ))
         .pointer_events_none()
         .on_pointer_enter(move |cx, _| dock.update_presence(cx, |presence| presence.pointer = true))
@@ -121,18 +127,22 @@ fn hidden(dock: Dock) -> impl FnMut(&mut Runtime) -> bool {
 
 /// The glass, sprung to the row's width and slid with the reveal on the UI thread, so the
 /// compositor's blur under it moves in the same frames.
-fn body(dock: Dock, tint: Tint) -> impl View {
+fn body(dock: Dock) -> impl View {
     let metrics = dock.metrics;
     let glass = vstack(())
         .w(bind(move |runtime| dock.width.get(runtime)))
         .h(metrics.pill_height())
         .rounded(metrics.radius)
         .material(bind(move |runtime| {
-            glass::material(dock.reveal.get(runtime), metrics.radius, tint)
+            glass::material(dock.reveal.get(runtime), metrics.radius, dock.tint(runtime))
         }))
         .bg(bind(move |runtime| {
             let blurred = dock.capabilities.get(runtime).materials;
-            if blurred { TRANSPARENT } else { tint.solid() }
+            if blurred {
+                TRANSPARENT
+            } else {
+                dock.tint(runtime).solid()
+            }
         }))
         .pointer_events_auto()
         .hidden(bind(hidden(dock)));
@@ -148,10 +158,10 @@ fn body(dock: Dock, tint: Tint) -> impl View {
 
 /// The icons. Moving, appearing and leaving animate on the render thread with the glass's
 /// spring; the UI thread only lays them out once per change.
-fn row(dock: Dock, tint: Tint) -> impl View {
+fn row(dock: Dock) -> impl View {
     let metrics = dock.metrics;
     let icons = for_each(dock.slots, Slot::key, move |cx, slot| {
-        tile::tile(cx, dock, slot, tint)
+        tile::tile(cx, dock, slot)
     })
     .flex_row()
     .gap(metrics.spacing)
