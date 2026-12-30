@@ -48,49 +48,23 @@ fn desktop_files(dir: &Path) -> impl Iterator<Item = PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    struct Installed(PathBuf);
-
-    impl Installed {
-        fn new(name: &str, entries: &[(&str, &str)]) -> Self {
-            let dir = std::env::temp_dir().join(format!("crowndock-{name}-{}", std::process::id()));
-            let written = std::fs::create_dir_all(&dir).and_then(|()| {
-                entries
-                    .iter()
-                    .try_for_each(|(file, text)| std::fs::write(dir.join(file), text))
-            });
-            if let Err(error) = written {
-                panic!("write the test entries: {error}");
-            }
-            Self(dir)
-        }
-
-        fn dirs(&self) -> &[PathBuf] {
-            std::slice::from_ref(&self.0)
-        }
-    }
-
-    impl Drop for Installed {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.0);
-        }
-    }
+    use crate::desktop_entry::testing::InstalledEntries;
 
     const PLAIN: &str = "[Desktop Entry]\nName=App\nExec=app\n";
 
     #[test]
     fn an_app_is_found_by_its_file_name_in_any_case() {
-        let installed = Installed::new("named", &[("org.example.Files.desktop", PLAIN)]);
+        let installed = InstalledEntries::new("named", &[("org.example.Files.desktop", PLAIN)]);
         assert_eq!(
-            find_in(installed.dirs(), "ORG.EXAMPLE.files"),
-            Some(installed.0.join("org.example.Files.desktop"))
+            find_in(installed.directories(), "ORG.EXAMPLE.files"),
+            Some(installed.path("org.example.Files.desktop"))
         );
     }
 
     #[test]
     fn an_app_is_found_by_its_startup_wm_class_when_no_file_is_named_after_it() {
         let classed = "[Desktop Entry]\nName=Code\nExec=code\nStartupWMClass=Code\n";
-        let installed = Installed::new(
+        let installed = InstalledEntries::new(
             "classed",
             &[
                 ("visual-studio-code.desktop", classed),
@@ -98,24 +72,27 @@ mod tests {
             ],
         );
         assert_eq!(
-            find_in(installed.dirs(), "code"),
-            Some(installed.0.join("visual-studio-code.desktop"))
+            find_in(installed.directories(), "code"),
+            Some(installed.path("visual-studio-code.desktop"))
         );
     }
 
     #[test]
     fn the_first_directory_shadows_the_later_ones() {
-        let user = Installed::new("user", &[("app.desktop", PLAIN)]);
-        let system = Installed::new("system", &[("app.desktop", PLAIN)]);
+        let user = InstalledEntries::new("user", &[("app.desktop", PLAIN)]);
+        let system = InstalledEntries::new("system", &[("app.desktop", PLAIN)]);
         assert_eq!(
-            find_in(&[user.0.clone(), system.0.clone()], "app"),
-            Some(user.0.join("app.desktop"))
+            find_in(&[user.directories(), system.directories()].concat(), "app"),
+            Some(user.path("app.desktop"))
         );
     }
 
     #[test]
     fn an_app_nothing_describes_is_not_found() {
-        let installed = Installed::new("unlisted", &[("app.desktop", PLAIN)]);
-        assert_eq!(find_in(installed.dirs(), "org.example.Unlisted"), None);
+        let installed = InstalledEntries::new("unlisted", &[("app.desktop", PLAIN)]);
+        assert_eq!(
+            find_in(installed.directories(), "org.example.Unlisted"),
+            None
+        );
     }
 }

@@ -9,7 +9,7 @@ use crownui::{
     prelude::{AppWindows, Color, Listeners, Rect, Size, Styled, View, button, component, zstack},
 };
 
-use super::{app_icons, glass::Tint, probe, row, running, state::Dock};
+use super::{app_icons, details::AppDetails, glass::Tint, menu, probe, row, running, state::Dock};
 use crate::settings::{DockSettings, Metrics};
 
 pub const SURFACE: Size = Size::new(1000.0, 90.0);
@@ -62,6 +62,12 @@ pub fn dock_row(settings: DockSettings) -> impl View {
         let theme = provide_theme(cx, Theme::DEFAULT);
         let dock = Dock::new(cx, settings.clone(), metrics, theme);
         running::track(cx, dock);
+        let details = settings
+            .items
+            .iter()
+            .map(|item| (item.clone(), AppDetails::read(item)))
+            .collect();
+        dock.details.set(cx, details);
         dock.refresh(cx);
         let unpin_first = button(UNPIN_FIRST).on_click(move |cx, _| {
             dock.settings.update(cx, |settings| {
@@ -74,6 +80,7 @@ pub fn dock_row(settings: DockSettings) -> impl View {
             probe::size_probe(dock.surface).absolute().inset(0.0),
             app_icons::reporter(dock),
             row(dock),
+            menu::menu_host(dock),
             unpin_first.absolute().bottom(0.0).pointer_events_auto(),
             go_light.absolute().bottom(0.0).pointer_events_auto(),
         ))

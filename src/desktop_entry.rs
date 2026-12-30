@@ -1,9 +1,13 @@
+mod action;
 mod search;
+#[cfg(test)]
+pub mod testing;
 
 use std::path::Path;
 
 use anyhow::{Context, Result};
 
+pub use action::{DesktopAction, read_actions};
 pub use search::find;
 
 use crate::util::non_default_gpu::GpuPreference;
@@ -18,6 +22,7 @@ const FIELD_CODES: [&str; 7] = ["%f", "%F", "%u", "%U", "%i", "%c", "%k"];
 
 /// The parts of a `.desktop` file the dock uses.
 pub struct DesktopEntry {
+    pub name: Option<String>,
     pub icon: Option<String>,
     pub gpu: GpuPreference,
     exec: Option<String>,
@@ -31,6 +36,7 @@ impl DesktopEntry {
             .with_context(|| format!("read {}", path.display()))?;
         let section = entry.section(SECTION);
         Ok(Self {
+            name: section.attr("Name").map(str::to_owned),
             icon: section.attr("Icon").map(str::to_owned),
             exec: section.attr("Exec").map(str::to_owned),
             startup_wm_class: section.attr("StartupWMClass").map(str::to_owned),
@@ -40,13 +46,26 @@ impl DesktopEntry {
 
     /// The program and its arguments, field codes removed.
     pub fn command(&self) -> Option<Vec<String>> {
-        let arguments: Vec<String> = split_exec(self.exec.as_deref()?)
-            .into_iter()
-            .filter(|argument| !FIELD_CODES.contains(&argument.as_str()))
-            .map(|argument| argument.replace("%%", "%"))
-            .collect();
-        (!arguments.is_empty()).then_some(arguments)
+        command_line(self.exec.as_deref()?)
     }
+}
+
+/// The program and its arguments in an `Exec=` value, field codes removed.
+fn command_line(exec: &str) -> Option<Vec<String>> {
+    let arguments: Vec<String> = split_exec(exec)
+        .into_iter()
+        .filter(|argument| !FIELD_CODES.contains(&argument.as_str()))
+        .map(|argument| argument.replace("%%", "%"))
+        .collect();
+    (!arguments.is_empty()).then_some(arguments)
+}
+
+/// What the user calls the application `desktop_file` describes, when the file names it.
+pub fn display_name(desktop_file: &Path) -> Option<String> {
+    DesktopEntry::read(desktop_file)
+        .ok()
+        .and_then(|entry| entry.name)
+        .filter(|name| !name.trim().is_empty())
 }
 
 /// The app_id the windows of the application `desktop_file` describes are expected to set: its
@@ -96,6 +115,7 @@ mod tests {
 
     fn command(exec: &str) -> Option<Vec<String>> {
         DesktopEntry {
+            name: None,
             icon: None,
             exec: Some(exec.to_owned()),
             startup_wm_class: None,

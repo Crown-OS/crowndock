@@ -1,15 +1,15 @@
 use crownui::{
     ext::ImageId,
     prelude::{
-        AnyView, Curve, Cx, Listeners, Signal, Size, Styled, View, bind, cover_image, keyed, rgba,
-        vstack, zstack,
+        AnyView, Curve, Cx, Listeners, Role, Semantic, Signal, Size, Styled, View, bind,
+        cover_image, keyed, rgba, vstack, zstack,
     },
 };
 
 use super::{
     app_icons,
     apps::AppKey,
-    drag, indicator, motion,
+    drag, indicator, menu, motion,
     slots::{Slot, SlotKey},
     state::Dock,
 };
@@ -34,7 +34,7 @@ pub fn tile(cx: &mut Cx, dock: Dock, slot: Signal<Slot>) -> AnyView {
 /// compositor carries it, it keeps its place undrawn.
 fn app(cx: &mut Cx, dock: Dock, slot: Signal<Slot>, key: AppKey) -> impl View {
     let metrics = dock.metrics;
-    let clicked = key.clone();
+    let (named, clicked, asked) = (key.clone(), key.clone(), key.clone());
     let icon = keyed(
         move |runtime| slot.with(runtime, |slot| slot.image),
         move |_, image| art(image, metrics.icon, metrics.icon_radius()),
@@ -44,7 +44,10 @@ fn app(cx: &mut Cx, dock: Dock, slot: Signal<Slot>, key: AppKey) -> impl View {
     .hover(move |style| style.scale(metrics.hover_scale))
     .active(|style| style.scale(PRESSED_SCALE))
     .transition(Curve::Spring(motion::spring()))
-    .on_click(move |cx, _| app_icons::open(cx, dock, &clicked));
+    .role(Role::Button)
+    .label(bind(move |runtime| app_icons::name(runtime, dock, &named)))
+    .on_click(move |cx, _| app_icons::open(cx, dock, &clicked))
+    .on_context_menu(move |cx, _| menu::open(cx, dock, &asked));
     let icon = match key {
         AppKey::Pinned(path) => {
             icon.on_drag_start(move |cx, event| drag::lift(cx, dock, &path, event.position))

@@ -5,11 +5,13 @@
 mod agent_mark;
 mod app_icons;
 mod apps;
+mod details;
 mod drag;
 mod edge_push;
 mod glass;
 mod icons;
 mod indicator;
+mod menu;
 mod motion;
 mod presence;
 mod probe;
@@ -54,6 +56,7 @@ pub fn root(settings: DockSettings, metrics: Metrics, theme: ThemeSettings) -> i
             trigger(dock),
             body(dock),
             row(dock),
+            menu::menu_host(dock),
         ))
         .pointer_events_none()
         .on_pointer_enter(move |cx, _| dock.update_presence(cx, |presence| presence.pointer = true))
