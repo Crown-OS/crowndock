@@ -44,7 +44,7 @@ pub type MenuSection = Vec<MenuEntry>;
 pub fn sections(app: &DockApp, actions: Vec<DesktopAction>) -> Vec<MenuSection> {
     let mut sections = Vec::with_capacity(3);
     if let Some(desktop_file) = &app.entry {
-        if app.windows == 0 {
+        if app.windows == 0 && !actions.iter().any(|action| action.opens_app) {
             sections.push(vec![entry(
                 "Open",
                 MenuCommand::Launch(desktop_file.clone()),
@@ -87,6 +87,7 @@ mod tests {
     fn sound() -> DesktopAction {
         DesktopAction {
             name: "Sound".to_owned(),
+            opens_app: false,
             command: vec!["crownsettings".to_owned(), "sound".to_owned()],
         }
     }

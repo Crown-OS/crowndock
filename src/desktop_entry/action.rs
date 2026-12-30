@@ -15,6 +15,7 @@ const ACTION_SECTION: &str = "Desktop Action";
 pub struct DesktopAction {
     pub name: String,
     pub command: Vec<String>,
+    pub opens_app: bool,
 }
 
 /// The actions of the application `desktop_file` describes, in the order its `Actions=` key
@@ -23,6 +24,7 @@ pub fn read_actions(desktop_file: &Path) -> Result<Vec<DesktopAction>> {
     let desktop_file = resolve_pinned_item(desktop_file);
     let entry = freedesktop_entry_parser::parse_entry(&desktop_file)
         .with_context(|| format!("read {}", desktop_file.display()))?;
+    let launch = entry.section(SECTION).attr("Exec").and_then(command_line);
     let listed = entry.section(SECTION).attr("Actions").unwrap_or_default();
     let mut identifiers: Vec<&str> = Vec::new();
     for identifier in listed.split(';').map(str::trim) {
@@ -39,6 +41,7 @@ pub fn read_actions(desktop_file: &Path) -> Result<Vec<DesktopAction>> {
             let runs = !name.is_empty() && !command[0].is_empty();
             runs.then(|| DesktopAction {
                 name: name.to_owned(),
+                opens_app: launch.as_ref() == Some(&command),
                 command,
             })
         })

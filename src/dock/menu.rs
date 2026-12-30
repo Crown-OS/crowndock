@@ -206,6 +206,27 @@ mod tests {
     }
 
     #[test]
+    fn the_home_action_replaces_open_and_stays_when_files_is_running() {
+        let files = "[Desktop Entry]\nName=Files\nExec=files %U\nActions=Home;\nStartupWMClass=files\n\
+            [Desktop Action Home]\nName=Open Home Folder\nExec=files\n";
+        let entries = InstalledEntries::new("menu-home", &[("files.desktop", files)]);
+        let mut config = settings(&entries);
+        config.items = vec![entries.path("files.desktop")];
+        let mut app = TestApp::with_size(dock_row(config), SURFACE.width, strip_height() as f32);
+        app.settle();
+        for count in [0, 1] {
+            if count > 0 {
+                app.app_windows(windows("files", count, true)).settle();
+            }
+            open_menu(&mut app, 0);
+            assert!(!app.exists(row("Open")));
+            assert!(app.exists(row("Open Home Folder")));
+            app.press_key("Escape").settle();
+            app.resize(SURFACE.width as u32, strip_height()).settle();
+        }
+    }
+
+    #[test]
     fn the_settings_menu_offers_its_pages_above_the_icon() {
         let entries = installed("menu-settings");
         let mut app = start(&entries);
